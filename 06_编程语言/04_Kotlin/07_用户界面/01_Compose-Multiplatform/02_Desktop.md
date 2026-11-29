@@ -1,9 +1,5 @@
-
-# Compose Desktop
-## 简介
-Compose Desktop 利用 JVM 的跨平台能力，可在 Windows、Linux、MacOS 平台展示通过 Compose 代码编写的用户界面。
-
-如果我们只想开发 Desktop 平台的软件，无需实现浏览器页面和移动端应用，可以仅引入 Compose Desktop 相关组件，不必引入完整的 Compose Multiplatform 组件。
+# 简介
+Compose Desktop 利用 JVM 与 Skia 的跨平台能力，可在 Windows、Linux、MacOS 平台渲染通过 Compose 代码编写的用户界面。
 
 下文图片展示了 Compose Desktop 程序包含的组件：
 
@@ -309,6 +305,28 @@ val state = rememberWindowState(
     size = DpSize(Dp.Unspecified, Dp.Unspecified)
 )
 
+WindowPlacement
+
+Maximized 最大化
+
+Floating 状态
+
+Fullscreen 全屏，隐藏标题栏与系统栏
+
+
+
+position 窗口位置
+
+窗口左上角在屏幕中的坐标
+
+WindowPosition.Absolute(100.dp,100.dp)
+
+默认值为144,144
+
+相对于屏幕的位置
+
+WindowPosition.Aligned(Alignment.Center)
+
 禁止拖拽改变大小
 resizable = false on the Window.
 
@@ -345,6 +363,15 @@ fun main() = application {
 弹出至前台
 
 Desktop.getDesktop().requestForeground(true)
+
+
+
+visible 窗口消失，任务栏图标也隐藏，配合tray实现“最小化至系统托盘”
+
+undecorated 不显示标题栏：窗口出现后不能修改，必须重建窗口
+
+
+transparent 背景透明，需要 undecorated true ，窗口出现后不能修改，必须重建窗口
 
 
 
