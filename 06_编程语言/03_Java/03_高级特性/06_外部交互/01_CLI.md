@@ -1,7 +1,8 @@
 <!-- TODO
 
 
-# 参数与返回值
+# 参数与状态码
+进程与程序内部的方法调用类似，启动进程时可以传入一些参数表示
 
 main(String args)
 
@@ -27,26 +28,35 @@ Hello World!
 
 
 
+# 调用外部程序
 
 
+Java 提供以下两种方式与外部进程交互。
 
+简单方式：`Runtime.getRuntime().exec("<命令语句>")`。
+高级方式：`processBuilder.exec("<命令语句>")`。
 
-
-
-
-# 调用外部命令
-
-
-
-简化
-Runtime.getRuntime().exec("adb shell ps -A");
-
+Runtime
 该方法只能接受完整的字符串，如果含有特殊字符，不推荐使用。
 
 高级可配置
 process builder
 
 process的exception仅在命令不存在等情况下出现，如果命令本身报错，不会抛出，需要根据状态码决定执行结果。
+
+
+这里的方向很容易混淆。关键在于：Process 的流和 ProcessBuilder 的重定向，是从两个不同的角度命名的。
+
+两套 API，两个视角
+API	命名角度	实际对应子进程的
+process.getOutputStream()	父进程（Java）	stdin（Java 写入，子进程读取）
+process.getInputStream()	父进程（Java）	stdout（子进程写出，Java 读取）
+process.getErrorStream()	父进程（Java）	stderr
+ProcessBuilder.redirectInput(...)	子进程	stdin
+ProcessBuilder.redirectOutput(...)	子进程	stdout
+ProcessBuilder.redirectError(...)	子进程	stderr
+你的理解适用于 Process 上的 getInputStream() 和 getOutputStream()。但 ProcessBuilder.redirectXxx 是从子进程的角度命名的。
+
 
 
 必须消费输出流： 操作系统的进程输出缓冲区有限（通常 4KB~64KB），如果 Java 端不及时读取 getInputStream() / getErrorStream()，缓冲区满后子进程会被阻塞，表现为"卡住不动"。
@@ -129,9 +139,9 @@ cat "test file.txt"
 
 <div align="center">
 
-|       序号        |                                 摘要                                  |
-| :---------------: | :-------------------------------------------------------------------: |
-| [案例一](#案例一) | 调用外部命令的语句在类 Unix 平台工作正常，但在 Windows 平台无法执行。 |
+|       序号        |                                摘要                                |
+| :---------------: | :----------------------------------------------------------------: |
+| [案例一](#案例一) | ProcessBuilder 在类 Unix 平台工作正常，但在 Windows 平台执行错误。 |
 
 </div>
 
@@ -140,7 +150,13 @@ cat "test file.txt"
 同一个 ProcessBuilder 语句在类 Unix 平台工作正常，但在 Windows 平台参数拆分不符合预期。
 
 ### 问题分析
+在类 Unix 平台上，启动进程的系统调用 `execve` 参数为数组。Java 侧按照 ProcessBuilder 命令数组的顺序原样传递每个参数到子进程，二者是一致的，因此没有出错。
 
+在 Windows 平台上，启动进程的系统调用 `CreateProcessW` 参数为命令行字符串。Java 侧先为 ProcessBuilder 命令数组中包含空格的元素添加双引号，再拼接为命令语句传递给子进程，防止元素与分隔符空格产生歧义。
+
+当我们的命令语句本身包含双引号时，就会与 Windows 平台的处理方式产生冲突，导致解析结果混乱。
+
+系统调用  只接收一个完整的命令行字符串
 
 windows 启动进程时会自动为命令前后加上双引号，如果原始命令也包含双引号，就会出现歧义，例如：
 
