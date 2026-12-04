@@ -150,33 +150,33 @@ cat "test file.txt"
 同一个 ProcessBuilder 语句在类 Unix 平台工作正常，但在 Windows 平台参数拆分不符合预期。
 
 ### 问题分析
-在类 Unix 平台上，启动进程的系统调用 `execve` 参数为数组。Java 侧按照 ProcessBuilder 命令数组的顺序原样传递每个参数到子进程，二者是一致的，因此没有出错。
+在类 Unix 平台上，启动子进程的系统调用 `execve` 参数为数组。Java 侧按照 ProcessBuilder 命令数组的顺序原样传递每个参数到子进程，二者是一致的，因此没有出错。
 
-在 Windows 平台上，启动进程的系统调用 `CreateProcessW` 参数为命令行字符串。Java 侧先为 ProcessBuilder 命令数组中包含空格的元素添加双引号，再拼接为命令语句传递给子进程，防止元素与分隔符空格产生歧义。
+在 Windows 平台上，启动子进程的系统调用 `CreateProcessW` 参数为命令行字符串。Java 侧先为 ProcessBuilder 命令数组中包含空格的元素添加双引号，再添加空格拼接为命令语句传递给子进程，防止元素内容空格与分隔符空格产生歧义。
 
-当我们的命令语句本身包含双引号时，就会与 Windows 平台的处理方式产生冲突，导致解析结果混乱。
+若我们的命令语句本身包含双引号，就会与 Windows 平台的参数处理方式产生冲突，导致解析结果混乱。
 
-系统调用  只接收一个完整的命令行字符串
+假如我们想要通过 Java 执行以下命令：
 
-windows 启动进程时会自动为命令前后加上双引号，如果原始命令也包含双引号，就会出现歧义，例如：
-
+```text
 adb shell touch "/sdcard/test file.txt"
+```
 
-表示在android设备上执行  touch "/sdcard/test file.txt" ，为确保带有空格的文件名正确识别，此处我们添加了双引号
+目标文件名称为 `test file.txt`，为了确保空格不被当作分隔符，我们必须为整个文件路径加上双引号。该语句对应的 ProcessBuilder 写法为：
 
-当我们用java执行时
-
+```text
 ProcessBuilder("adb", "shell", "touch \"/sdcard/test file.txt\"")
+```
 
-在类 unix平台，参数将直接传递给子进程，上述命令消解java转义符号后为 adb shell touch "/sdcard/test file.txt" ，与预期一致，所以不会出错。
+在类 Unix 平台上，该语句消解 Java 转义符号后为 `adb shell touch "/sdcard/test file.txt"`，子进程收到的参数与预期一致，因此不会出错。
 
-在windows上，java进程为 touch "/sdcard/test file.txt" 添加双引号并传给子进程，子进程看到的是 "touch "/sdcard/test file.txt""
+在 Windows 平台上，`adb` 和 `shell` 不包含空格，Java 不会特殊处理它们，`touch "/sdcard/test file.txt"` 包含空格，Java 将会为其添加双引号，子进程收到的参数变为 `"touch "/sdcard/test file.txt""` ；此时子进程 `adb` 将该参数传递给 Android 设备的 Shell，实际参数列表为：
 
-此时按照双引号分段规则进行解析，参数列表为：
-
-touch /sdcard/test
-file.txt
-<空字符串>
+```text
+1 -> touch /sdcard/test    # 首个空格在一对引号内，未被视为分隔符，`test` 后的空格在一对引号外，视为分隔符。
+2 -> file.txt
+3 -> <空字符串>
+```
 
 所以会导致执行失败。
 
@@ -186,7 +186,7 @@ file.txt
 
 需要在windows远程执行unix shell命令时，最好用单引号
 
-ProcessBuilder("adb", "-s", "172.16.7.1", "shell", "touch \'/sdcard/test file.txt\'")
+ProcessBuilder("adb", "shell", "touch \'/sdcard/test file.txt\'")
 
 windows 不会处理单引号，因此没问题。
 
