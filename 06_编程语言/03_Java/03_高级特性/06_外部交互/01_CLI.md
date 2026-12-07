@@ -164,34 +164,27 @@ adb shell touch "/sdcard/test file.txt"
 
 目标文件名称为 `test file.txt`，为了确保空格不被当作分隔符，我们必须为整个文件路径加上双引号。该语句对应的 ProcessBuilder 写法为：
 
-```text
+```java
 ProcessBuilder("adb", "shell", "touch \"/sdcard/test file.txt\"")
 ```
 
-在类 Unix 平台上，该语句消解 Java 转义符号后为 `adb shell touch "/sdcard/test file.txt"`，子进程收到的参数与预期一致，因此不会出错。
+在类 Unix 平台上，该语句消解 Java 转义符号后为 `adb shell touch "/sdcard/test file.txt"`，ADB 进程收到的参数与预期一致，因此不会出错。
 
-在 Windows 平台上，`adb` 和 `shell` 不包含空格，Java 不会特殊处理它们，`touch "/sdcard/test file.txt"` 包含空格，Java 将会为其添加双引号，子进程收到的参数变为 `"touch "/sdcard/test file.txt""` ；此时子进程 `adb` 将该参数传递给 Android 设备的 Shell，实际参数列表为：
-
-```text
-1 -> touch /sdcard/test    # 首个空格在一对引号内，未被视为分隔符，`test` 后的空格在一对引号外，视为分隔符。
-2 -> file.txt
-3 -> <空字符串>
-```
-
-所以会导致执行失败。
-
-
+在 Windows 平台上，`adb` 和 `shell` 不包含空格，Java 不会特殊处理它们，`touch "/sdcard/test file.txt"` 包含空格，Java 将会为其添加双引号，ADB 进程接收到的参数变为 `"touch "/sdcard/test file.txt""`；ADB 调用 MSCRT 方法解析参数，双引号被丢弃；Android Shell 看到的命令变为：`touch /sdcard/test file.txt`，最终导致语义错误。
 
 ### 解决方案
+如果我们需要在 Windows 平台上远程执行 Unix Shell 命令，可以使用单引号包裹带有空格的路径，例如：
 
-需要在windows远程执行unix shell命令时，最好用单引号
-
+```java
 ProcessBuilder("adb", "shell", "touch \'/sdcard/test file.txt\'")
+```
 
-windows 不会处理单引号，因此没问题。
+MSCRT 不会识别与处理单引号，因此不会导致混乱。
 
-用转义双引号，windows 会忽略转义双引号，但结合java转义会降低可读性。
+除此之外，我们还可以为双引号添加转义符号，MSCRT 不会清除转义双引号：
 
-如果远程命令需要使用双引号+变量取值，建议将文本写入目标设备的临时文件作为脚本执行，不要直接在命令行中操作
+```java
+ProcessBuilder("adb", "shell", "touch \\\"/sdcard/test file.txt\\\"")
+```
 
-
+这种方式与 Java 字符串转义混合后可读性较低，不推荐使用。
